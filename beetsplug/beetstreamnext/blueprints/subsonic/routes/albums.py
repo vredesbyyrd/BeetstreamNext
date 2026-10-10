@@ -110,8 +110,9 @@ def endpoint_get_album_list() -> flask.Response:
     resp_fmt = r.get('f', default='xml', type=safe_str)
 
     sort_by = r.get('type', default='alphabeticalByName', type=safe_str)    # Required
-    size = r.get('size', default=10, type=page_size)
+    size = r.get('size', default=10, type=page_size) or -1                  # 0: no limit
     offset = r.get('offset', default=0, type=page_offset)
+    end = offset + size if size >= 0 else None              # slice bound, open when there's no limit
     from_year = r.get('fromYear', default=0, type=int)                      # Required if byYear
     to_year = r.get('toYear', default=3000, type=int)                       # Required if byYear
     genre_filter = r.get('genre', default='', type=safe_str)[:64]           # Required if byGenre
@@ -158,7 +159,7 @@ def endpoint_get_album_list() -> flask.Response:
         if sort_by == 'highest':    # only for highest (starred albums are never hidden)
             beets_ids = exc.album_ids(beets_ids, scope='browse')
 
-        visible = beets_ids[offset:offset + size]
+        visible = beets_ids[offset:end]
 
         albums_list = [dict(album) for i in visible if (album := flask.g.lib.get_album(i)) is not None]
 
@@ -187,7 +188,7 @@ def endpoint_get_album_list() -> flask.Response:
         ranking = 0 if sort_by == 'frequent' else 1
         ranked = sorted(per_album, key=lambda album_id: per_album[album_id][ranking], reverse=True)
 
-        visible = exc.album_ids(ranked, scope='browse')[offset:offset + size]
+        visible = exc.album_ids(ranked, scope='browse')[offset:end]
         albums_list = [dict(album) for i in visible if (album := flask.g.lib.get_album(i)) is not None]
 
     else:
@@ -239,7 +240,10 @@ def endpoint_get_album_list() -> flask.Response:
             with flask.g.lib.transaction() as tx:
                 return list(tx.query(query, [*params, limit, skip]))
 
-        if sort_by == 'random' and hiding:
+        if size < 0:
+            # No limit, so there's nothing to page: take everything past the offset
+            albums = exc.albums(fetch_albums(limit=-1, skip=offset), scope='browse')
+        elif sort_by == 'random' and hiding:
             # Every query reshuffles, so paging in chunks would repeat
             big_limit = size * 4  # we just query a larger set
 
