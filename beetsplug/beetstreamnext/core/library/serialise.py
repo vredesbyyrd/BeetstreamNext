@@ -107,6 +107,13 @@ def _get_artists(data: dict) -> tuple[list[dict], list[dict], list[dict], str]:
     return artists_array, album_artists_array, contributors_array, display_composer
 
 
+def _item_date(year: int | None, month: int | None, day: int | None) -> dict:
+    """
+    OpenSubsonic ItemDate, without the parts beets doesn't know (stored as 0)
+    """
+    return {k: v for k, v in (('year', year), ('month', month), ('day', day)) if v}
+
+
 ##
 # Serialise: turn a resolved Beets/db object into its serialised Subsonic response dict.
 
@@ -154,16 +161,12 @@ class Serialise:
             'genre': main_genre,
             'genres': genres_list,
             'created': timestamp_to_iso(data.get('added')),
-            'originalReleaseDate': {
-                'year': data.get('original_year') or data.get('year') or 0,
-                'month': data.get('original_month') or data.get('month') or 0,
-                'day': data.get('original_day') or data.get('day') or 0
-            },
-            'releaseDate': {
-                'year': data.get('year') or 0,
-                'month': data.get('month') or 0,
-                'day': data.get('day') or 0
-            },
+            'originalReleaseDate': _item_date(
+                data.get('original_year') or data.get('year'),
+                data.get('original_month') or data.get('month'),
+                data.get('original_day') or data.get('day')
+            ),
+            'releaseDate': _item_date(data.get('year'), data.get('month'), data.get('day')),
         }
 
         return subsonic_media
