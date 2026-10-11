@@ -220,7 +220,8 @@ def endpoint_get_top_songs() -> flask.Response:
 
     if app.config['lastfm_api_key']:
         if artist.mbid:
-            lastfm_resp = lastfm_service.query(q=artist.mbid, data_type='artist', method='TopTracks', is_mbid=True)
+            lastfm_resp = lastfm_service.query(q=artist.mbid, data_type='artist', method='TopTracks', is_mbid=True,
+                                               name=artist.name)
         else:
             lastfm_resp = lastfm_service.query(q=artist.name, data_type='artist', method='TopTracks', is_mbid=False)
 
@@ -294,7 +295,8 @@ def _similar_by_track(req_id: str, req_artist_name: str, limit: int) -> dict[int
     song_mbid = validate_mbid(song_item.get('mb_releasetrackid')) or validate_mbid(song_item.get('mb_trackid'))
 
     if song_mbid:
-        lastfm_resp = lastfm_service.query(q=song_mbid, data_type='track', method='similar', is_mbid=True)
+        lastfm_resp = lastfm_service.query(q=song_mbid, data_type='track', method='similar', is_mbid=True,
+                                           name=song_title, artist=req_artist_name)
     else:
         lastfm_resp = lastfm_service.query(q=song_title, data_type='track', method='similar', is_mbid=False, artist=req_artist_name)
 
@@ -345,7 +347,8 @@ def endpoint_get_similar_songs() -> flask.Response:
 
         if app.config['lastfm_api_key']:
             if artist.mbid:
-                lastfm_resp = lastfm_service.query(q=artist.mbid, data_type='artist', method='similar', is_mbid=True)
+                lastfm_resp = lastfm_service.query(q=artist.mbid, data_type='artist', method='similar', is_mbid=True,
+                                                   name=artist.name)
             else:
                 lastfm_resp = lastfm_service.query(q=artist.name, data_type='artist', method='similar', is_mbid=False)
 
