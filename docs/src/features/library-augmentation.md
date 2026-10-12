@@ -54,6 +54,10 @@ Starred or high rated items are still shown, even if the parent album/artist is 
 > 
 > If hidden items keep showing up, resync the library or clear the client's cache.
 
+## Search
+
+A search finds the songs, albums and artists in which each word of the query starts a word: of a song's title, album and credits (artists, composers, lyricists, arrangers and remixers), of an album's title, version, catalog number and every credit on it or its songs, or of an artist's name. Case, accents and punctuation don't count, so `bjork` finds Björk.
+
 ## Advanced search: Beets query passthrough
 
 Any search request can be turned into a raw Beets query by prefixing it with  `beets:` or `b:`, for example `b:length:..3:30` to find tracks under 3:30. This runs Beets' own complex query DSL (regex, field-specific, fuzzy matching) straight from your client's search bar, instead of a normal search.
