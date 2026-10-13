@@ -5,6 +5,8 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+import flask
+
 
 from beetsplug.beetstreamnext.application import app, with_app_context
 from beetsplug.beetstreamnext.core.library.ids import IDs
@@ -33,6 +35,33 @@ def uploaded_image(keys: Sequence[str]) -> bytes | None:
     by_key = {r['artist_key']: r['image'] for r in rows}
 
     return next((by_key[k] for k in keys if k in by_key), None)
+
+
+def uploaded_at(keys: Sequence[str]) -> float | None:
+    """
+    When the image uploaded_image() returns for these keys was uploaded, or None if there is none.
+    """
+
+    if not keys:
+        return None
+
+    # Read once per request: a response can list every artist
+    uploads = flask.g.get('_artist_uploads')
+    if uploads is None:
+        with database() as db:
+            rows = db.execute(
+                """
+                SELECT artist_key, uploaded_at
+                FROM artist_images
+                WHERE image IS NOT NULL
+                """
+            ).fetchall()
+        uploads = flask.g._artist_uploads = {r['artist_key']: r['uploaded_at'] for r in rows}
+
+    if not uploads:
+        return None
+
+    return next((uploads[k] for k in keys if k in uploads), None)
 
 
 def get_image(key: str) -> bytes | None:

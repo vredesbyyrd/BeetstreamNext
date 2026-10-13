@@ -17,7 +17,7 @@ from beetsplug.beetstreamnext.core.services.external.discogs import discogs_serv
 from beetsplug.beetstreamnext.core.storage.userprefs_cache import (
     preload_songs, preload_albums, one_rating, one_like, one_dislike, one_play_stats, avg_rating, get_song_counts
 )
-from beetsplug.beetstreamnext.core.media.images import tokenised_image_url, album_art_version
+from beetsplug.beetstreamnext.core.media.images import tokenised_image_url, album_art_version, artist_art_version
 from beetsplug.beetstreamnext.core.library.ids import IDs, TYPES_PLAYABLE
 from beetsplug.beetstreamnext.core.library.indexes import Artist, ArtistIndex, SongIndex
 from beetsplug.beetstreamnext.core.library.resolve import Resolve, standardise_datadict
@@ -192,7 +192,7 @@ class Serialise:
             'musicBrainzId': artist.mbid,
             'title': artist.name,
             'albumCount': len(artist.album_ids),
-            'coverArt': artist.id,
+            'coverArt': IDs.encode_cover(artist.id, artist_art_version(artist)),
             'userRating': one_rating(artist.id),
             'artistImageUrl': tokenised_image_url(artist.id),
             'mediaType': 'artist'

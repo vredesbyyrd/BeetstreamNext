@@ -13,12 +13,12 @@ from io import BytesIO
 from PIL import Image, ImageOps
 import flask
 
-from beetsplug.beetstreamnext.application import app
+from beetsplug.beetstreamnext.application import app, with_app_context
 from beetsplug.beetstreamnext.core.runtime.web import external_url, read_upload
 from beetsplug.beetstreamnext.utils.text import strip_text, validate_mbid
 from beetsplug.beetstreamnext.utils.general import subprocess_env
-from beetsplug.beetstreamnext.utils.db import chunked_query
 from beetsplug.beetstreamnext.utils.system import get_mimetype, make_hidden, find_binary, resolve_path
+from beetsplug.beetstreamnext.utils.db import library_cache
 from beetsplug.beetstreamnext.constants import (
     MAX_DECODE_PIXELS, FFMPEG_INPUT_ARGS, RAW_ART_MAX_BYTES, AUDIO_EXTENSIONS, MAX_AVATAR_BYTES, MAX_AVATAR_DIM,
     ART_VERSION_RECHECK_SEC
@@ -28,7 +28,7 @@ from beetsplug.beetstreamnext.core.runtime.logging import bsn_logger
 from beetsplug.beetstreamnext.core.services.external.musicbrainz import musicbrainz_service
 from beetsplug.beetstreamnext.core.services.external.session import capped_image_fetch
 from beetsplug.beetstreamnext.core.library.indexes import ArtistIndex
-from beetsplug.beetstreamnext.core.media.artist_images import fetched_image_path, uploaded_image
+from beetsplug.beetstreamnext.core.media.artist_images import fetched_image_path, uploaded_at, uploaded_image
 from beetsplug.beetstreamnext.core.storage.connection import database
 
 
@@ -107,6 +107,42 @@ def album_art_version(album_data: dict) -> str:
 
     _art_versions[art_path] = (version, now)
     return version
+
+
+_artist_art_versions: dict[str, tuple[str, float]] = {}     # artist name -> (version, when checked)
+
+
+def artist_art_version(entry) -> str:
+    """
+    Version of an artist's local image, for its coverArt ID: its upload time, or the mtime of the folder
+    image or fetched file serving it, in the order send_artist_image picks them. '' if it has none.
+    """
+    now = time.monotonic()
+    cached = _artist_art_versions.get(entry.name)
+    if cached and now - cached[1] < ART_VERSION_RECHECK_SEC:
+        return cached[0]
+
+    uploaded = uploaded_at(entry.keys)
+    if uploaded:
+        stamp = int(uploaded)
+    else:
+        image = _image_from_artist_folder(entry.album_ids) or fetched_image_path(entry.name)
+        try:
+            stamp = int(image.stat().st_mtime)
+        except OSError:
+            stamp = 0
+
+    version = f'{stamp:x}' if stamp else ''
+    _artist_art_versions[entry.name] = (version, now)
+    return version
+
+
+@with_app_context
+def forget_art_versions() -> None:
+    """Makes the next responses check every art file again for coverArt IDs, and search artists' folders again."""
+    _art_versions.clear()
+    _artist_art_versions.clear()
+    library_cache('artist_folders').clear()
 
 
 def thumbnail_path(original_path: Path | str | bytes, size: int, mtime: float = None) -> Path:
@@ -492,6 +528,34 @@ def playlist_mosaic(playlist: dict, size: int = 500) -> BytesIO | None:
     return out
 
 
+class _AlbumFolders:
+    """
+    Folder of every album, read in one pass, and the `artist.*` image found for an artist so far.
+    """
+
+    def __init__(self, lib):
+        dirs: dict[int, set[str]] = {}
+        with lib.transaction() as tx:
+            for album_id, path in tx.query(
+                    """
+                    SELECT album_id, path
+                    FROM items
+                    WHERE album_id IS NOT NULL
+                    """):
+                dirs.setdefault(album_id, set()).add(os.path.dirname(os.fsdecode(path)))
+
+        root = app.config['music_root']
+        self.album_dirs = {i: {resolve_path(d, root) for d in paths} for i, paths in dirs.items()}
+        self.images: dict[tuple[int, ...], Path] = {}
+
+
+def _get_album_folders() -> _AlbumFolders:
+    cache = library_cache('album_folders')
+    if 'folders' not in cache:
+        cache['folders'] = _AlbumFolders(flask.g.lib)
+    return cache['folders']
+
+
 def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
     """
     An `artist.*` image (e.g. from beets' artistart plugin) in the folder shared by the artist's albums or,
@@ -500,11 +564,13 @@ def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
     if not album_ids:
         return None
 
-    with flask.g.lib.transaction() as tx:
-        rows = chunked_query(tx, 'SELECT path FROM items WHERE album_id IN ({q})', list(album_ids))
+    folders = _get_album_folders()
+    found = folders.images.get(album_ids)
+    if found and found.is_file():
+        return found
 
     root = Path(app.config['music_root'])
-    album_dirs = {resolve_path(row[0], root).parent for row in rows}
+    album_dirs = {d for i in album_ids for d in folders.album_dirs.get(i, ())}
     if not album_dirs:
         return None
 
@@ -524,6 +590,7 @@ def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
             except OSError:
                 images = []
             if images:
+                folders.images[album_ids] = images[0]
                 return images[0]
             if folder == root:
                 break
