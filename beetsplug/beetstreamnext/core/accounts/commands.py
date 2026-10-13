@@ -17,6 +17,7 @@ from beetsplug.beetstreamnext.core.storage.backup import BackupError, BackupKeyM
 from beetsplug.beetstreamnext.core.storage.rekey import RekeyError, rekey_database
 from beetsplug.beetstreamnext.core.accounts.app_passwords import AppPasswordRole, create_app_password
 from beetsplug.beetstreamnext.core.accounts.totp import disable_totp
+from beetsplug.beetstreamnext.core.media.images import missing_local_art
 from beetsplug.beetstreamnext.core.accounts.users_crud import create_user, delete_user, list_users, get_user_roles, update_user
 
 
@@ -395,3 +396,20 @@ def cmd_rekey(assume_yes: bool = False) -> None:
         '  ▶  That copy is still readable with the old key.',
         '',
     ])
+
+def cmd_missing_art() -> None:
+    """
+    CLI command: List the albums and artists without local art
+    """
+
+    albums, artists = missing_local_art()
+
+    print(f"{len(albums)} albums without local art (no beets artpath and no image in the album's folder):")
+    for folder in albums:
+        print(f'  {folder}')
+
+    print(f'\n{len(artists)} artists without a local image (no uploaded image and no artist.* file beside their albums):')
+    for name, folders in artists:
+        print(f'  {name}')
+        for folder in folders:
+            print(f'    {folder}')

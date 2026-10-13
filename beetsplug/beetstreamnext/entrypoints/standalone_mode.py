@@ -21,7 +21,7 @@ from beetsplug.beetstreamnext.core.config.store import coerce_setting, settings_
 from beetsplug.beetstreamnext.core.runtime.startup import prestartup_config, run_server
 from beetsplug.beetstreamnext.core.accounts.commands import (
     cmd_clear_cache, cmd_create_user, cmd_update_user, cmd_delete_user, cmd_list_users, cmd_change_passwd,
-    cmd_create_app_password, cmd_reset_2fa, cmd_backup, cmd_restore, cmd_rekey
+    cmd_create_app_password, cmd_reset_2fa, cmd_backup, cmd_restore, cmd_rekey, cmd_missing_art
 )
 from beetsplug.beetstreamnext.core.accounts.app_passwords import AppPasswordRole
 from beetsplug.beetstreamnext.core.storage.schema import initialise_db
@@ -94,7 +94,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         'command', nargs='?', default='run',
-        choices=['run', 'create-user', 'update-user', 'delete-user', 'passwd', 'reset-2fa', 'create-app-password', 'list-users', 'clear-cache', 'backup', 'restore', 'rekey'],
+        choices=['run', 'create-user', 'update-user', 'delete-user', 'passwd', 'reset-2fa', 'create-app-password',
+                 'list-users', 'clear-cache', 'backup', 'restore', 'rekey', 'missing-art'],
         help='Action to perform (default: run)',
     )
     parser.add_argument('username', nargs='?',
@@ -318,6 +319,11 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
 
     lib = Library(str(final_library_db), str(final_music_root))
+
+    if args.command == 'missing-art':
+        app.config.update(lib=lib, music_root=Path(final_music_root))
+        cmd_missing_art()
+        return
 
     host = settings_store.get('host')
     port = settings_store.get('port')

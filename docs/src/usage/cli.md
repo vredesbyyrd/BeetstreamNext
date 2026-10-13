@@ -28,12 +28,13 @@ beet beetstreamnext [options]
 | `--reset-2fa USERNAME`         | Turn off a user's two-factor authentication                                                                |
 | `--list-users`                 | List all registered users and their roles                                                                  |
 | `--clear-cache`                | Clear the thumbnail and HTTP caches                                                                        |
+| `--missing-art`                | List the folders of albums and artists without local art (see below)                                       |
 | `--backup FILE`                | Back up settings and data to `FILE` (`.tar.gz`), or into a directory.                                      |
 | `--restore FILE` [`--yes`]     | Restore from a backup (the server must be stopped).                                                        |
 | `--rekey` [`--yes`]            | Re-encrypt the database with a new `BEETSTREAMNEXT_KEY` (the server must be stopped).                      |
 
 > [!NOTE]
-> User-management or cache flags perform the action and exit immediately. They do _not_ start the server.
+> User-management, cache or art flags perform the action and exit immediately. They do _not_ start the server.
 
 Settings not overridden by a flag come from Beets' `config.yaml` (under the `beetstreamnext:` key), see the [configuration reference](../configuration.md).
 
@@ -53,6 +54,7 @@ beetstreamnext [command] [username] [options]
 | `reset-2fa [username]`   | Turn off a user's two-factor authentication                                          |
 | `list-users`             | List all registered users and their key roles                                        |
 | `clear-cache`            | Clear the thumbnail and HTTP caches                                                  |
+| `missing-art`            | List albums and artists without local art (see below)                                |
 | `backup FILE`            | Back up settings and data to `FILE` (`.tar.gz`), or into a directory                 |
 | `restore FILE` [`--yes`] | Restore from a backup (the server must be stopped)                                   |
 | `rekey` [`--yes`]        | Re-encrypt the database with a new `BEETSTREAMNEXT_KEY` (the server must be stopped) |
@@ -93,6 +95,16 @@ See the [configuration reference](../configuration.md) for the full settings pre
 - **Delete**: Asks for a confirmation before removing the account.
 
 The interactivity is _deliberate_: these commands touch credentials, so user input is mandatory. Only exception to this is the [Unattended first run](../installation.md#unattended-first-run).
+
+---
+## Missing art
+
+`--missing-art` (`missing-art` in standalone mode) lists, by folder, what clients get no local art for:
+
+- **Albums** with neither the art file beets recorded (`artpath`) nor an image in the album's folder. For a multi-disc album that is its first disc's folder.
+- **Album artists** with neither an image uploaded in the web UI nor an `artist.*` file in the folder their albums share (or above it), with that folder.
+
+Art BeetstreamNext would fetch online instead (Cover Art Archive, Deezer) isn't counted.
 
 ---
 ## Backup and restore

@@ -33,7 +33,7 @@ from beetsplug.beetstreamnext.core.runtime.startup import run_server, prestartup
 from beetsplug.beetstreamnext.core.storage.schema import initialise_db
 from beetsplug.beetstreamnext.core.accounts.commands import (
     cmd_clear_cache, cmd_create_user, cmd_update_user, cmd_delete_user, cmd_list_users, cmd_change_passwd,
-    cmd_create_app_password, cmd_reset_2fa, cmd_backup, cmd_restore, cmd_rekey
+    cmd_create_app_password, cmd_reset_2fa, cmd_backup, cmd_restore, cmd_rekey, cmd_missing_art
 )
 from beetsplug.beetstreamnext.utils.system import get_env
 
@@ -118,6 +118,7 @@ class BeetstreamNextPlugin(BeetsPlugin):
         cmd.parser.add_option('--restore', dest='restore_file', metavar='FILE', help='Restore BeetstreamNext settings and data from a backup FILE (server must be stopped)')
         cmd.parser.add_option('--rekey', action='store_true', default=False, help='Re-encrypt the database from the old key (BEETSTREAMNEXT_OLD_KEY) to the current BEETSTREAMNEXT_KEY (server must be stopped)')
         cmd.parser.add_option('--yes', action='store_true', default=False, help='With --restore/--rekey: skip the confirmation prompt')
+        cmd.parser.add_option('--missing-art', action='store_true', help="List albums and artists without local art")
 
         def func(lib, opts, args):
 
@@ -152,6 +153,12 @@ class BeetstreamNextPlugin(BeetsPlugin):
 
             if opts.restore_file:
                 cmd_restore(opts.restore_file, assume_yes=opts.yes)
+                return
+
+            # Albums and artists without local art
+            if opts.missing_art:
+                app.config.update(lib=lib)
+                cmd_missing_art()
                 return
 
             if opts.rekey:
