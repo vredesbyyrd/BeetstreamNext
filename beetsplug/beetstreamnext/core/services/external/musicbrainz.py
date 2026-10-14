@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import time
+
+from beetsplug.beetstreamnext.constants import CAA_MISS_RECHECK_SEC
 from beetsplug.beetstreamnext.core.services.external import ExternalService
 from beetsplug.beetstreamnext.core.services.external.session import capped_image_fetch
 
@@ -37,17 +40,36 @@ class MusicBrainz(ExternalService):
         entity = self.get_json(f'https://www.wikidata.org/wiki/Special:EntityData/{qid}.json')
         return entity.get('entities', {}).get(qid, {}).get('sitelinks', {}).get('enwiki', {}).get('title') or None
 
+    # Cover Art Archive URL -> when it had no cover. The HTTP cache only keeps hits, and asking takes about
+    # a second, which every request for the album's art would otherwise wait on
+    _caa_misses: dict[str, float] = {}
+
+    def _caa_fetch(self, url: str) -> bytes:
+        """A Cover Art Archive image, not asked for again for a while once it came back empty."""
+
+        missed = self._caa_misses.get(url)
+        if missed is not None and time.monotonic() - missed < CAA_MISS_RECHECK_SEC:
+            return b''
+
+        image = capped_image_fetch(url)
+        if image:
+            self._caa_misses.pop(url, None)
+        else:
+            self._caa_misses[url] = time.monotonic()
+
+        return image
+
     def cover_art(self, mbid: str) -> bytes:
-        """A release's front cover (size-capped, cached). Returns b'' if not found to avoid retries."""
+        """A release's front cover (size-capped, cached). Returns b'' if not found, without asking again for a while."""
         if not mbid:
             return b''
-        return capped_image_fetch(f'https://coverartarchive.org/release/{mbid}/front')
+        return self._caa_fetch(f'https://coverartarchive.org/release/{mbid}/front')
 
     def release_group_cover_art(self, mbid: str) -> bytes:
         """Release group's front cover, for releases that don't have one."""
         if not mbid:
             return b''
-        return capped_image_fetch(f'https://coverartarchive.org/release-group/{mbid}/front-1200')
+        return self._caa_fetch(f'https://coverartarchive.org/release-group/{mbid}/front-1200')
 
 
 musicbrainz_service = MusicBrainz()
