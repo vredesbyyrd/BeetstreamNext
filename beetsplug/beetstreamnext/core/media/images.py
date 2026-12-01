@@ -556,6 +556,12 @@ def _get_album_folders() -> _AlbumFolders:
     return cache['folders']
 
 
+def _shared_folder(album_dirs: set[Path]) -> Path:
+    """The folder an artist's albums share, or the one above its only album."""
+    shared = Path(os.path.commonpath(album_dirs))
+    return shared.parent if len(album_dirs) == 1 else shared
+
+
 def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
     """
     An `artist.*` image (e.g. from beets' artistart plugin) in the folder shared by the artist's albums or,
@@ -574,10 +580,7 @@ def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
     if not album_dirs:
         return None
 
-    shared = Path(os.path.commonpath(album_dirs))
-    if len(album_dirs) == 1:
-        shared = shared.parent
-
+    shared = _shared_folder(album_dirs)
     seen = set()
     for folder in [shared, *sorted({d.parent for d in album_dirs})]:
         for _ in range(3):
@@ -597,6 +600,43 @@ def _image_from_artist_folder(album_ids: tuple[int, ...]) -> Path | None:
             folder = folder.parent
 
     return None
+
+
+@with_app_context
+def missing_local_art() -> tuple[list[tuple[Path, bool]], list[tuple[str, list[Path]]]]:
+    """
+    The folder of every album with no artpath file, no image in that folder and no picture in its first track,
+    with whether it has a MusicBrainz release id (its art is then fetched from Cover Art Archive), and every album
+    artist with neither an uploaded image nor an `artist.*` file, with the folders one would be found in.
+    """
+    root = Path(app.config['music_root'])
+
+    albums = []
+    for album in flask.g.lib.albums():
+        art_path = os.fsdecode(album.artpath or b'')
+        if art_path and resolve_path(art_path, root).is_file():
+            continue
+        try:
+            album_dir = resolve_path(os.fsdecode(album.item_dir()), root)
+        except ValueError:      # no items
+            continue
+        if not _image_from_folder(album_dir) and not image_from_song(album_dir):
+            albums.append((album_dir, bool(validate_mbid(album.get('mb_albumid')))))
+
+    folders = _get_album_folders()
+    artists = []
+    for artist in sorted(ArtistIndex.get().album_artists, key=lambda a: a.name.casefold()):
+        if _image_from_artist_folder(artist.album_ids) or uploaded_image(artist.keys):
+            continue
+
+        album_dirs = {d for i in artist.album_ids for d in folders.album_dirs.get(i, ())}
+        if not album_dirs:
+            continue
+
+        shared = _shared_folder(album_dirs)
+        artists.append((artist.name, [shared] if shared != root else sorted({d.parent for d in album_dirs})))
+
+    return sorted(albums), artists
 
 
 def _send_image_file(path: Path | str, size: int | None) -> flask.Response | None:
