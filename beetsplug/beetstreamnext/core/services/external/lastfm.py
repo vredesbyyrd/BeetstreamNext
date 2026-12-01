@@ -15,7 +15,11 @@ class LastFM(ExternalService):
     timeout = 15    # Last.fm is slow...
     api_url = 'https://ws.audioscrobbler.com/2.0/'
 
-    def query(self, q: str, data_type: str, method: str = 'info', is_mbid: bool = True, artist: str = '') -> dict:
+    def query(self, q: str, data_type: str, method: str = 'info', is_mbid: bool = True, artist: str = '',
+              name: str = '') -> dict:
+        """
+        name: looked up instead when Last.fm doesn't know the MBID
+        """
 
         if not app.config['lastfm_api_key']:
             return {}
@@ -34,7 +38,13 @@ class LastFM(ExternalService):
             if artist and data_type == 'track':
                 params['artist'] = artist
 
-        return self.get_json(self.api_url, params=params)
+        data = self.get_json(self.api_url, params=params)
+
+        # Error 6: not found. Last.fm doesn't know every MusicBrainz ID
+        if is_mbid and name and data.get('error') == 6:
+            return self.query(q=name, data_type=data_type, method=method, is_mbid=False, artist=artist)
+
+        return data
 
     def test_connection(self) -> tuple[bool, str]:
         """Check that the configured API key is valid. Returns (ok, message)."""

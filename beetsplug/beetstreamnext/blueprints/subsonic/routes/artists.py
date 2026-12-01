@@ -167,7 +167,8 @@ def endpoint_artist_info() -> flask.Response:
 
     if app.config['lastfm_api_key']:
         if artist.mbid:
-            data_lastfm = lastfm_service.query(q=artist.mbid, data_type='artist', method='info', is_mbid=True)
+            data_lastfm = lastfm_service.query(q=artist.mbid, data_type='artist', method='info', is_mbid=True,
+                                         name=artist.name)
         else:
             data_lastfm = lastfm_service.query(q=artist.name, data_type='artist', method='info', is_mbid=False)
 
@@ -209,7 +210,8 @@ def endpoint_artist_info() -> flask.Response:
 
     if app.config['lastfm_api_key'] and count > 0:
         if artist.mbid:
-            data_similar = lastfm_service.query(q=artist.mbid, data_type='artist', method='similar', is_mbid=True)
+            data_similar = lastfm_service.query(q=artist.mbid, data_type='artist', method='similar', is_mbid=True,
+                                         name=artist.name)
         else:
             data_similar = lastfm_service.query(q=artist.name, data_type='artist', method='similar', is_mbid=False)
 
