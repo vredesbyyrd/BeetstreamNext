@@ -6,6 +6,8 @@ from .. import subsonic_bp
 from beetsplug.beetstreamnext.core.storage.userprefs_cache import preload_songs, preload_albums, preload_artists, get_song_counts
 from beetsplug.beetstreamnext.utils.general import page_offset, page_size
 from beetsplug.beetstreamnext.utils.text import safe_str
+from beetsplug.beetstreamnext.utils.db import chunked_query
+from beetsplug.beetstreamnext.core.library.search import search_index, search_words
 from beetsplug.beetstreamnext.blueprints.subsonic.responses import subsonic_response, subsonic_error
 from beetsplug.beetstreamnext.core.library.serialise import Serialise
 from beetsplug.beetstreamnext.core.library.exclusions import exclusions
@@ -78,7 +80,36 @@ def endpoint_search() -> flask.Response:
         except Exception:
             return subsonic_error(70, resp_fmt=resp_fmt)
 
-    # Normal SQL search
+    # Free text: every word of the query in a song's, album's or artist's credits
+    elif not (depr_artist or depr_album or depr_song or newer_than):
+        words = search_words(main_query)
+        if main_query and not words:        # nothing left to search for, e.g. only punctuation
+            song_ids, album_ids, artist_names = [], [], []
+        else:
+            song_ids, album_ids, artist_names = search_index().find(words)
+
+        # Hidden entries are dropped before the pages are cut, so they're only cut early without hiding
+        if not hiding:
+            song_ids = song_ids[song_offset: song_offset + song_count]
+            album_ids = album_ids[album_offset: album_offset + album_count]
+            artist_names = artist_names[artist_offset: artist_offset + artist_count]
+
+        with flask.g.lib.transaction() as tx:
+            song_rows = {row['id']: row for row in chunked_query(tx, 'SELECT * FROM items WHERE id IN ({q})', song_ids)}
+            album_rows = {row['id']: row for row in chunked_query(tx, 'SELECT * FROM albums WHERE id IN ({q})', album_ids)}
+
+        index = ArtistIndex.get()
+        songs = [song_rows[i] for i in song_ids if i in song_rows]
+        albums = [album_rows[i] for i in album_ids if i in album_rows]
+        artists = [a for name in artist_names for a in index.named(name)]
+
+        if hiding:
+            songs = exc.songs(songs, scope='browse')[song_offset: song_offset + song_count]
+            albums = exc.albums(albums, scope='browse')[album_offset: album_offset + album_count]
+            artists = [a for a in artists if not exc.artist_hidden(a.id, scope='browse')]
+            artists = artists[artist_offset: artist_offset + artist_count]
+
+    # Field filters of the deprecated search (artist, album, title, newerThan)
     else:
         def build_where(table_type: str, main_field: str) -> tuple[str, list[str]]:
             # table_type: 'items' or 'albums'
