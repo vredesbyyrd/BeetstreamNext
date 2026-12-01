@@ -257,6 +257,7 @@ BLUEPRINTS = {
 
 NOW_PLAYING_TIMEOUT_SEC: int = 300   # stale after 5 min
 CLEANUP_INTERVAL_SEC: int = 86400    # clean once per day
+CAA_MISS_RECHECK_SEC: int = 86400    # ask Cover Art Archive again for a release it had no cover for after a day
 MAX_CACHE_AGE_DAYS: int = 30
 SESSION_KEY_ROTATION_DAYS: int = 30
 
